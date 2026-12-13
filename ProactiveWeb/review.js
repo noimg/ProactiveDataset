@@ -234,10 +234,10 @@ function loadProject({ source, config, directory, videos }) {
   };
 }
 
-function projectPaths() {
-  const source = process.env.LABELS_FILE || path.resolve(__dirname, "../../labeled_occurrences_full.json");
-  const config = process.env.CONFIG_FILE || path.join(path.dirname(source), "run_config.json");
-  const directory = process.env.REVIEW_DIR || path.resolve(__dirname, "../Reviews");
+function projectPaths(env = process.env) {
+  const source = env.LABELS_FILE || path.resolve(__dirname, "../labeled_occurrences_full.json");
+  const config = env.CONFIG_FILE || path.join(path.dirname(source), "run_config.json");
+  const directory = env.REVIEW_DIR || path.resolve(__dirname, "../Reviews");
   return { source, config, directory };
 }
 

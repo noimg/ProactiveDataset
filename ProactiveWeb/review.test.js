@@ -4,7 +4,24 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const { execFileSync } = require("node:child_process");
-const { loadProject } = require("./review");
+const { loadProject, projectPaths } = require("./review");
+
+test("use bundled labels and config by default and respect custom paths", () => {
+  const root = path.resolve(__dirname, "..");
+  const paths = projectPaths({});
+  assert.deepEqual(paths, {
+    source: path.join(root, "labeled_occurrences_full.json"),
+    config: path.join(root, "run_config.json"),
+    directory: path.join(root, "Reviews")
+  });
+  assert.ok(fs.existsSync(paths.source) && fs.existsSync(paths.config));
+
+  const source = path.join(os.tmpdir(), "labels.json");
+  const config = path.join(os.tmpdir(), "profiles.json");
+  assert.equal(projectPaths({ LABELS_FILE: source }).config, path.join(os.tmpdir(), "run_config.json"));
+  assert.deepEqual(projectPaths({ LABELS_FILE: source, CONFIG_FILE: config, REVIEW_DIR: "custom" }),
+    { source, config, directory: "custom" });
+});
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "signal-test-"));

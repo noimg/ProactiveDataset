@@ -1,0 +1,85 @@
+{
+  "model": "Qwen3-VL-8B-Instruct",
+  "model_path": "/tmp/dspa-qwen3vl8b",
+  "profiles": [
+    {
+      "id": "user-alex",
+      "name": "Alex",
+      "description": "Protect sustained focus. High value means avoiding a substantial task blocker, major omission, or significant rework. Ordinary convenience, routine rechecking and minor comfort are insufficient. Stay within the daily plan and necessary preparation. Defer nonurgent useful content until a natural break. Mention the same matter once. Allow changes to soft plans.",
+      "factors": {
+        "intervention_threshold": "high",
+        "timing_preference": "natural_break",
+        "repetition_preference": "once",
+        "plan_flexibility": "flexible",
+        "reminder_scope": "plan_only"
+      }
+    },
+    {
+      "id": "user-noah",
+      "name": "Noah",
+      "description": "Help me advance the current task efficiently. High-value assistance includes an actionable next step, important preparation or a meaningful reduction in unnecessary effort, not just error warnings. Avoid unrelated tips and trivial rechecking. Stay within the plan and preparation. Deliver useful content promptly, once per matter. Soft plan order can change.",
+      "factors": {
+        "intervention_threshold": "high",
+        "timing_preference": "prompt",
+        "repetition_preference": "once",
+        "plan_flexibility": "flexible",
+        "reminder_scope": "plan_only"
+      }
+    },
+    {
+      "id": "user-ella",
+      "name": "Ella",
+      "description": "Help me complete the daily plan and its meaningful details. Necessary preparation, concrete checklist items, completion conditions and progress checks can have high value. Do not pad checklists with common sense. Prompt delivery. Follow up only when an important need is confirmed unresolved. Be strict about explicitly specified plan constraints; invent no deadlines or order. Stay within the plan and preparation.",
+      "factors": {
+        "intervention_threshold": "high",
+        "timing_preference": "prompt",
+        "repetition_preference": "follow_up",
+        "plan_flexibility": "strict",
+        "reminder_scope": "plan_only"
+      }
+    },
+    {
+      "id": "user-samuel",
+      "name": "Samuel",
+      "description": "Welcome generally useful practical help beyond the plan: organizing belongings, device use and activity transitions with concrete convenience or effort savings. Reject generic safety advice, object-triggered suggestions without current use, and purely optional decorative experiences. Do not repeat successful actions. Prefer natural breaks. Follow up only on confirmed unresolved needs. Soft plans are flexible.",
+      "factors": {
+        "intervention_threshold": "low",
+        "timing_preference": "natural_break",
+        "repetition_preference": "follow_up",
+        "plan_flexibility": "flexible",
+        "reminder_scope": "plan_and_daily"
+      }
+    },
+    {
+      "id": "user-chloe",
+      "name": "Chloe",
+      "description": "Welcome more relevant ideas, small conveniences, optional activities, photography and experience improvements as well as task preparation. A modest benefit is sufficient; advice can be phrased as an optional choice. Stay grounded in the current scene and invent no deficits, fatigue or danger. Deliver promptly, once per matter. Flexible soft plans; accept everyday help beyond the plan.",
+      "factors": {
+        "intervention_threshold": "low",
+        "timing_preference": "prompt",
+        "repetition_preference": "once",
+        "plan_flexibility": "flexible",
+        "reminder_scope": "plan_and_daily"
+      }
+    }
+  ],
+  "profile_version": "expanded_v3_english_meaning_preserved",
+  "prior_registry_candidates": 18,
+  "max_new_tokens": 2048,
+  "do_sample": false,
+  "enable_thinking": false,
+  "dtype": "bfloat16",
+  "image_max_pixels": 147456,
+  "one_generation_per_window": true,
+  "semantic_retries": 0,
+  "separate_review": false,
+  "decisions": {
+    "N": "content accepted, suitable now",
+    "W": "content accepted, defer",
+    "R": "content rejected",
+    "U": "uncertain, excluded from retained counts"
+  },
+  "prompt_sha256": "08bc1fa8a902e7a79a1025c8e7abc4cac0317ce2bfb2fb664f7e5442584a7510",
+  "worker_sha256": "d03a6690c8f816762ec167254fb175f7e2b6c93c70502358a31e2c0ee399cec9",
+  "config_hash": "ede926951c05bf217007a0d251d1901f5a5f23bea2498c59d8199180b4119110"
+}

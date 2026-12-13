@@ -4,7 +4,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("source", nargs="?", type=Path, default=root.parent)
+parser.add_argument("source", nargs="?", type=Path, default=root, help="MP4 directory (default: repository root)")
 parser.add_argument("--apply", action="store_true", help="move files (default is preview)")
 args = parser.parse_args()
 destination = root / "Videos-origin"

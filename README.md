@@ -15,27 +15,35 @@ Signal 校对台用于审阅模型生成的提醒。团队成员在同一台服�
 
 ### 1. 准备数据
 
-仓库只提供工具。请将原始标注和对应的画像配置放到仓库上一级，完整视频放入仓库内的 `Videos-origin/`。
+克隆仓库后即可启动校对台查看标注。播放和校对需要另行准备原片，放入仓库根目录的 `Videos-origin/`。视频、校对进度和区间标注结果只保存在本地，已由 Git 忽略。
+
+| 仓库根目录中的文件 | 内容 |
+| --- | --- |
+| [labeled_occurrences_full.json](labeled_occurrences_full.json) | 63 段录制的 25,949 条原始候选提醒，按 `recording_id` 关联视频 |
+| [run_config.json](run_config.json) | 模型生成参数、5 个用户画像和判断代码的含义 |
+| [missing_videos.csv](missing_videos.csv) | 整理数据时缺少的 22 段录制，列出录制 ID、预期文件名和候选数。清单不会自动更新，当前缺失情况以首页为准 |
 
 ```text
-Proactive_Data/
+ProactiveDataset/
 ├── labeled_occurrences_full.json
 ├── run_config.json
-└── ProactiveDataset/
-    ├── Videos-origin/
-    │   ├── recording-1.mp4
-    │   └── recording-2.MP4
-    ├── ProactiveWeb/
-    ├── organize_videos.py
-    └── split_videos.sh
+├── missing_videos.csv
+├── Videos-origin/           # 本地原片
+│   ├── recording-1.mp4
+│   └── recording-2.MP4
+├── ProactiveWeb/
+├── organize_videos.py
+└── split_videos.sh
 ```
 
-如果 MP4 文件和两个 JSON 文件平铺在同一目录，可以在仓库根目录运行以下命令。脚本先预览，再按原名移动所有 MP4，遇到同名文件会停止。
+如果 MP4 文件散放在仓库根目录，可以在该目录执行以下命令。第一条预览，第二条按原名移动文件。遇到同名文件时脚本会在移动前停止。
 
 ```bash
 python3 organize_videos.py
 python3 organize_videos.py --apply
 ```
+
+原片仍在仓库上一级时，用 `python3 organize_videos.py ..` 预览，再用 `python3 organize_videos.py .. --apply` 移动。
 
 视频文件名去掉扩展名后须与标注的 `recording_id` 完全一致。首页按原片时间定位，无需切片。视频缺失或重名时，相关录制显示在「视频异常」中，只能查看。补齐文件后重启服务。
 
@@ -59,10 +67,12 @@ npm start
 | 配置 | 默认值与作用 |
 | --- | --- |
 | `HOST`、`PORT` | `127.0.0.1`、`4173` |
-| `LABELS_FILE` | 仓库上一级的 `labeled_occurrences_full.json` |
+| `LABELS_FILE` | 仓库根目录的 `labeled_occurrences_full.json` |
 | `CONFIG_FILE` | 与标注文件同目录的 `run_config.json` |
 | `REVIEW_DIR` | 仓库内的 `Reviews/`，存放进度和清洗版 |
 | `node server.js --videos /path/to/videos` | 为首页和区间标注工具指定视频目录。默认优先读取 `Videos-origin/`，不存在时读取 `Videos/` |
+
+服务、备份和恢复共用上述数据路径。若之前显式指定了旧路径，使用仓库自带的数据时请取消设置 `LABELS_FILE` 和 `CONFIG_FILE`。只移动文件不会影响已有进度，修改任一 JSON 的内容（包括换行符）会改变数据指纹。
 
 ## 校对一段视频
 

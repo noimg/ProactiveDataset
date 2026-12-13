@@ -1,0 +1,4 @@
+# Review progress fingerprints depend on the exact bytes of both JSON files.
+/labeled_occurrences_full.json text eol=lf
+/run_config.json text eol=lf
+/missing_videos.csv -text whitespace=cr-at-eol
