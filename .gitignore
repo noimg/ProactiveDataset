@@ -1,0 +1,9 @@
+/Videos-origin/
+/Videos/
+/Annotations/
+/Reviews/
+*.mp4
+*.MP4
+node_modules/
+/Reviews-*/
+__pycache__/

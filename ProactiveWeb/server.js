@@ -4,8 +4,12 @@ const fsp = fs.promises;
 const path = require("path");
 const { URL } = require("url");
 
+const { spawn, execFile } = require("node:child_process");
+const { loadProject, projectPaths } = require("./review");
+
 const ROOT = __dirname;
-const DEFAULT_VIDEO_DIR = path.resolve(ROOT, "../Videos");
+const originals = path.resolve(ROOT, "../Videos-origin");
+const DEFAULT_VIDEO_DIR = fs.existsSync(originals) ? originals : path.resolve(ROOT, "../Videos");
 // Accept either `node server.js <directory>` or `node server.js --videos <directory>`.
 const videoArgumentIndex = process.argv[2] === "--videos" ? 3 : 2;
 const VIDEO_DIR_ARGUMENT = process.argv[videoArgumentIndex];
@@ -167,13 +171,20 @@ async function writeVideoAnnotation(videoId, payload) {
   await fsp.writeFile(annotationPath(videoId), `${JSON.stringify(content, null, 2)}\n`, "utf8");
 }
 
+function streamFile(filePath, response, range) {
+  const stream = fs.createReadStream(filePath, range);
+  response.on("close", () => stream.destroy());
+  stream.on("error", () => response.destroy());
+  stream.pipe(response);
+}
+
 async function serveStatic(request, response) {
   const requestUrl = new URL(request.url, `http://${request.headers.host || "localhost"}`);
   const pathname = decodeURIComponent(requestUrl.pathname);
   const isVideoRequest = pathname === "/Videos" || pathname.startsWith("/Videos/");
   const staticRoot = isVideoRequest ? VIDEO_DIR : ROOT;
   let relative = (isVideoRequest ? pathname.slice("/Videos".length) : pathname).replace(/^\/+/, "");
-  if (!relative) relative = "index.html";
+  if (!relative) relative = project ? "index.html" : "annotate.html";
   let filePath = path.resolve(staticRoot, relative);
   if (filePath !== staticRoot && !filePath.startsWith(`${staticRoot}${path.sep}`)) {
     response.writeHead(403); response.end("Forbidden"); return;
@@ -187,13 +198,13 @@ async function serveStatic(request, response) {
       const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
       if (match) {
         const start = match[1] ? Number(match[1]) : Math.max(0, stats.size - Number(match[2] || 0));
-        const end = match[2] ? Number(match[2]) : stats.size - 1;
+        const end = match[1] && match[2] ? Number(match[2]) : stats.size - 1;
         if (start <= end && start < stats.size) {
           const boundedEnd = Math.min(end, stats.size - 1);
           const length = boundedEnd - start + 1;
           response.writeHead(206, { "Content-Type": contentType, "Content-Length": length, "Content-Range": `bytes ${start}-${boundedEnd}/${stats.size}`, "Accept-Ranges": "bytes" });
           if (request.method === "HEAD") response.end();
-          else fs.createReadStream(filePath, { start, end: boundedEnd }).pipe(response);
+          else streamFile(filePath, response, { start, end: boundedEnd });
           return;
         }
       }
@@ -203,16 +214,100 @@ async function serveStatic(request, response) {
     }
     response.writeHead(200, { "Content-Type": contentType, "Content-Length": stats.size, "Accept-Ranges": "bytes" });
     if (request.method === "HEAD") response.end();
-    else fs.createReadStream(filePath).pipe(response);
+    else streamFile(filePath, response);
   } catch (error) {
     if (error.code === "ENOENT") { response.writeHead(404); response.end("Not found"); }
     else { response.writeHead(500); response.end("Server error"); }
   }
 }
 
+let project;
+let activeClips = 0;
+function clip(response, id, key) {
+  const group = project.get(id);
+  const item = group.rows.find(row => row.candidate_id === key);
+  if (!group.video || !item) return sendJson(response, 404, { error: "没有可用片段" });
+  if (activeClips >= 4) return sendJson(response, 503, { error: "转码繁忙，稍后重试" });
+  // Finalize WebM cues before delivery so that the browser can seek within the clip.
+  const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "signal-clip-"));
+  const file = path.join(tmp, "window.webm");
+  const proc = spawn("ffmpeg", [
+    "-nostdin", "-loglevel", "error", "-ss", String(item.start_sec), "-threads", "4",
+    "-i", path.join(VIDEO_DIR, group.video.relativePath), "-t", "20",
+    "-filter_threads", "2", "-vf", "fps=15,scale=800:-2", "-c:v", "libvpx", "-pix_fmt", "yuv420p",
+    "-threads", "2", "-deadline", "realtime", "-cpu-used", "6", "-b:v", "1300k",
+    "-c:a", "libopus", "-f", "webm", "-g", "15", file
+  ], { timeout: 120000 });
+  activeClips++;
+
+  proc.stderr.on("data", chunk => console.error(chunk.toString()));
+  proc.on("error", error => console.error(error.message));
+  response.on("close", () => proc.kill());
+  proc.on("close", code => {
+    activeClips--;
+    const cleanup = () => fs.rm(tmp, { recursive: true, force: true }, () => {});
+    if (response.destroyed || code !== 0) {
+      cleanup();
+      if (!response.destroyed) sendJson(response, 500, { error: "转码失败" });
+      return;
+    }
+    response.on("close", cleanup);
+    response.writeHead(200, { "Content-Type": "video/webm" });
+    streamFile(file, response);
+  });
+}
+
+async function videoDuration(group) {
+  if (!group.video) return;
+  if (!group.probe) {
+    group.probe = new Promise(resolve => {
+      execFile("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=duration",
+        "-of", "csv=p=0", path.join(VIDEO_DIR, group.video.relativePath)], { timeout: 10000 }, (err, output) => {
+        if (!err && Number(output) > 0) group.duration = Number(output);
+        resolve(group.duration);
+      });
+    });
+  }
+  return group.probe;
+}
+
+async function reviewRoute(request, response, url) {
+  response.setHeader("Cache-Control", "no-store");
+  if (!project) return sendJson(response, 503, { error: "未找到标注或画像配置，请检查 LABELS_FILE 和 CONFIG_FILE" });
+  const id = url.searchParams.get("id");
+  if (request.method === "GET") {
+    if (url.pathname === "/api/review") return sendJson(response, 200, project.catalog());
+    if (url.pathname === "/api/review/recording") {
+      const group = project.get(id);
+      const duration = await videoDuration(group);
+      return sendJson(response, 200, { rows: group.rows, duration, ...group.state });
+    }
+    if (url.pathname === "/api/review/clip") return clip(response, id, url.searchParams.get("key"));
+    if (url.pathname === "/api/review/export") {
+      const mode = url.searchParams.get("mode");
+      const rows = project.exportRows(mode);
+      response.setHeader("Content-Disposition", `attachment; filename="occurrences_${mode}.json"`);
+      return sendJson(response, 200, rows);
+    }
+  }
+  if (request.method === "POST" && url.pathname === "/api/review/recording") {
+    if (request.headers["content-type"]?.split(";")[0] !== "application/json") {
+      return sendJson(response, 415, { error: "请提交 JSON" });
+    }
+    const payload = await readJson(request);
+    if (payload.edit?.reminder_range) await videoDuration(project.get(id));
+    return sendJson(response, 200, project.update(id, payload));
+  }
+  sendJson(response, 404, { error: "未知校对接口" });
+}
+
 const server = http.createServer(async (request, response) => {
   try {
     const requestUrl = new URL(request.url, `http://${request.headers.host || "localhost"}`);
+    if (requestUrl.pathname.startsWith("/api/review")) {
+      await reviewRoute(request, response, requestUrl);
+      return;
+    }
     if (request.method === "GET" && requestUrl.pathname === "/api/videos") {
       await sendVideoList(response);
       return;
@@ -238,10 +333,24 @@ const server = http.createServer(async (request, response) => {
     response.writeHead(405, { Allow: "GET, HEAD, POST" });
     response.end("Method not allowed");
   } catch (error) {
-    sendJson(response, 400, { error: error.message || "Invalid request" });
+    sendJson(response, error.status || 400, { error: error.message || "Invalid request" });
   }
 });
 
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(`Signal video annotation running at http://127.0.0.1:${PORT}`);
+async function start() {
+  const { source, config, directory } = projectPaths();
+  if (fs.existsSync(source) && fs.existsSync(config)) {
+    project = loadProject({ source, config, directory, videos: await listVideos(VIDEO_DIR) });
+    project.rebuildExports();
+    const list = project.catalog().recordings;
+    console.log(`Review: ${list.filter(v => v.src).length}/${list.length} recordings, progress in ${directory}`);
+  }
+  server.listen(PORT, process.env.HOST || "127.0.0.1", () => {
+    console.log(`Signal video annotation running at http://127.0.0.1:${PORT}`);
+  });
+}
+
+start().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
 });
