@@ -19,9 +19,11 @@ Signal 校对台用于审阅模型生成的提醒。团队成员在同一台服�
 
 | 仓库根目录中的文件 | 内容 |
 | --- | --- |
-| [labeled_occurrences_full.json](labeled_occurrences_full.json) | 63 段录制的 25,949 条原始候选提醒，按 `recording_id` 关联视频 |
+| [labeled_occurrences_full.json](labeled_occurrences_full.json) | 58 段录制的 23,754 条原始候选提醒，按 `recording_id` 关联视频 |
 | [run_config.json](run_config.json) | 模型生成参数、5 个用户画像和判断代码的含义 |
 | [missing_videos.csv](missing_videos.csv) | 整理数据时缺少的 22 段录制，列出录制 ID、预期文件名和候选数。清单不会自动更新，当前缺失情况以首页为准 |
+
+数据集已移除 [delete_list.txt](delete_list.txt) 中列出的 5 个视频及其对应的 2,195 条标注。这 5 个视频不计入上述 22 段缺失录制。
 
 ```text
 ProactiveDataset/
@@ -56,7 +58,7 @@ cd ProactiveWeb
 npm start
 ```
 
-如果首页打开了原区间标注工具，请检查标注和配置文件是否存在。启动日志中的 `Review: 41/63 recordings` 表示 63 个录制中有 41 个匹配到视频，实际数量取决于本地数据。
+如果首页打开了原区间标注工具，请检查标注和配置文件是否存在。启动日志中的 `Review: 36/58 recordings` 表示 58 个录制中有 36 个匹配到视频，实际数量取决于本地数据。
 
 ### 3. 团队访问
 
