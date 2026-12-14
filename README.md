@@ -19,8 +19,8 @@ Signal 校对台用于审阅模型生成的提醒。团队成员在同一台服�
 
 | 仓库根目录中的文件 | 内容 |
 | --- | --- |
-| [labeled_occurrences_full.json](labeled_occurrences_full.json) | 58 段录制的 23,754 条原始候选提醒，按 `recording_id` 关联视频 |
-| [labeled_occurrences_full.en.json](labeled_occurrences_full.en.json) | 英文版。[翻译脚本](translate_occurrences.py) 在本地使用从 ModelScope 下载的 `HY-MT1.5-1.8B`，将 `text` 和 `reason` 中的 4,977 处中文标注译为英文，其他字段和记录顺序不变。 |
+| [labeled_occurrences_full.json](labeled_occurrences_full.json) | 标注网页默认读取的英文版。由 [翻译脚本](translate_occurrences.py) 使用从 ModelScope 下载的 `HY-MT1.5-1.8B` 生成，将 `text` 和 `reason` 中的 4,977 处中文标注译为英文，其他字段和记录顺序不变。 |
+| [labeled_occurrences_full.origin.json](labeled_occurrences_full.origin.json) | 原始中文版，包含 58 段录制的 23,754 条候选提醒，按 `recording_id` 关联视频。 |
 | [run_config.json](run_config.json) | 模型生成参数、5 个用户画像和判断代码的含义 |
 | [missing_videos.csv](missing_videos.csv) | 整理数据时缺少的 22 段录制，列出录制 ID、预期文件名和候选数。清单不会自动更新，当前缺失情况以首页为准 |
 
