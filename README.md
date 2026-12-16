@@ -1,136 +1,104 @@
-# ProactiveDataset · 视频标注与协作校对
+# ProactiveDataset · 视频提醒标注与校对
 
-Signal 校对台用于审阅模型生成的提醒。团队成员在同一台服务器上分工，按视频认领任务，在时间轴上核对每条提醒，完成后自动生成清洗版 JSON。原始标注始终保留。
+数据集覆盖 **58 段视频**，每条提醒包含文本、画面依据和 5 个用户画像的判断。直接使用校对结果时，下载 [合并版 JSON](labeled_occurrences_full.modified.json) 即可，无需启动校对台。
 
-| 入口 | 用途 | 默认保存位置 |
-| --- | --- | --- |
-| [首页](http://127.0.0.1:4173/) | 逐条校对、调整时间区间、按视频导出 | `Reviews/` |
-| [原区间标注工具](http://127.0.0.1:4173/annotate.html) | 从视频创建响应区间和用户轨道 | `Annotations/` |
+## 数据版本
 
-两个入口独立保存数据。校对已有模型候选时，请使用首页。区间标注工具的操作和视频切片步骤见 [ProactiveWeb 使用说明](ProactiveWeb/README.md)。
+| 文件 | 条数 | 用途 |
+| --- | ---: | --- |
+| [labeled_occurrences_full.modified.json](labeled_occurrences_full.modified.json) | 23,624 | 校对合并版，保留原始顺序和事件 ID |
+| [labeled_occurrences_full.json](labeled_occurrences_full.json) | 23,754 | 英文候选，Signal 校对台默认读取此文件 |
+| [labeled_occurrences_full.origin.json](labeled_occurrences_full.origin.json) | 23,754 | 翻译前的原始候选，供对照查阅 |
 
-## 快速启动
+合并版按 `candidate_id` 应用校对结果，剔除 130 条已删除提醒，更新 28 条文本和 1 条提醒区间。所有保留项均标记为 `human_verified: true`，其中包括自动保存和批量保留的条目。
 
-使用 Node.js 18 或更高版本和 npm，无需安装项目依赖。建议安装 FFmpeg 和 ffprobe，用于获取原片时长和播放浏览器无法解码的视频。兼容播放需要 FFmpeg 支持 libvpx 和 libopus。
+三个文件均为 JSON 数组。`recording_id` 对应视频文件名（不含扩展名），`candidate_id` 唯一标识一条提醒。`profile_judgments` 记录各画像的判断和理由，`N` 表示现在提醒，`W` 表示稍后提醒，`R` 表示拒绝，`U` 表示不确定。各画像的判断独立于整条提醒的去留。详见 [run_config.json](run_config.json)。
 
-### 1. 准备数据
+[翻译脚本](translate_occurrences.py) 使用 `HY-MT1.5-1.8B` 将 `text` 和 `reason` 中的 4,977 处中文译为英文。以上统计均已排除 [delete_list.txt](delete_list.txt) 中的 5 段视频及其 2,195 条标注。
 
-克隆仓库后即可启动校对台查看标注。播放和校对需要另行准备原片，放入仓库根目录的 `Videos-origin/`。视频、校对进度和区间标注结果只保存在本地，已由 Git 忽略。
-
-| 仓库根目录中的文件 | 内容 |
-| --- | --- |
-| [labeled_occurrences_full.json](labeled_occurrences_full.json) | 标注网页默认读取的英文版。由 [翻译脚本](translate_occurrences.py) 使用从 ModelScope 下载的 `HY-MT1.5-1.8B` 生成，将 `text` 和 `reason` 中的 4,977 处中文标注译为英文，其他字段和记录顺序不变。 |
-| [labeled_occurrences_full.origin.json](labeled_occurrences_full.origin.json) | 原始中文版，包含 58 段录制的 23,754 条候选提醒，按 `recording_id` 关联视频。 |
-| [run_config.json](run_config.json) | 模型生成参数、5 个用户画像和判断代码的含义 |
-| [missing_videos.csv](missing_videos.csv) | 整理数据时缺少的 22 段录制，列出录制 ID、预期文件名和候选数。清单不会自动更新，当前缺失情况以首页为准 |
-
-数据集已移除 [delete_list.txt](delete_list.txt) 中列出的 5 个视频及其对应的 2,195 条标注。这 5 个视频不计入上述 22 段缺失录制。
+## 文件结构
 
 ```text
 ProactiveDataset/
-├── labeled_occurrences_full.json
-├── run_config.json
-├── missing_videos.csv
-├── Videos-origin/           # 本地原片
-│   ├── recording-1.mp4
-│   └── recording-2.MP4
-├── ProactiveWeb/
-├── organize_videos.py
-└── split_videos.sh
+├── labeled_occurrences_full.origin.json    # 翻译前的候选提醒
+├── labeled_occurrences_full.json           # 校对台默认读取的英文候选
+├── labeled_occurrences_full.modified.json  # 汇总各视频校对结果的快照
+├── run_config.json                        # 模型参数、用户画像和判断代码
+├── delete_list.txt                        # 已从数据集移除的视频
+├── missing_videos.csv                     # 上次核对时缺少的原片
+├── translate_occurrences.py               # 翻译提醒文本和画像判断理由
+├── organize_videos.py                     # 将 MP4 原片整理到 Videos-origin/
+├── split_videos.sh                        # 将原片切成约 5 分钟的片段
+├── ProactiveWeb/                          # 校对台和区间标注工具
+│   ├── index.html                         # 校对候选提醒
+│   ├── annotate.html                      # 创建响应区间和用户轨道
+│   ├── server.js                          # 启动服务，提供视频和标注接口
+│   ├── review.js                          # 校验修改、保存进度和导出结果
+│   └── progress.js                        # 备份与恢复校对进度
+├── Videos-origin/                         # 本地原片，按 recording_id 匹配
+├── Videos/                                # 本地切片，按需生成
+├── Reviews/                               # 本地校对进度，按视频保存
+│   └── clean/                             # 已完成校对的视频对应的清洗版 JSON
+└── Annotations/                           # 本地区间标注结果
 ```
 
-如果 MP4 文件散放在仓库根目录，可以在该目录执行以下命令。第一条预览，第二条按原名移动文件。遇到同名文件时脚本会在移动前停止。
+`Videos-origin/`、`Videos/`、`Reviews/` 和 `Annotations/` 由 Git 忽略，克隆仓库后需自行准备或在使用时生成。校对已有提醒可直接使用原片，无需切片。
 
-```bash
-python3 organize_videos.py
-python3 organize_videos.py --apply
-```
+## 启动校对台
 
-原片仍在仓库上一级时，用 `python3 organize_videos.py ..` 预览，再用 `python3 organize_videos.py .. --apply` 移动。
+需要 Node.js 18 或更高版本和 npm，无需安装项目依赖。建议安装 FFmpeg 和 ffprobe，用于读取视频时长和兼容播放。
 
-视频文件名去掉扩展名后须与标注的 `recording_id` 完全一致。首页按原片时间定位，无需切片。视频缺失或重名时，相关录制显示在「视频异常」中，只能查看。补齐文件后重启服务。
+1. 将原片放入 `Videos-origin/`，文件名使用 `<recording_id>.mp4`。若 MP4 散放在仓库根目录，可先运行 `python3 organize_videos.py` 预览，再加 `--apply` 移动。
+2. 从仓库根目录启动服务，打开 [Signal 校对台](http://127.0.0.1:4173/)。
 
-### 2. 运行服务
+   ```bash
+   cd ProactiveWeb
+   npm start
+   ```
 
-从仓库根目录执行以下命令，然后访问 <http://127.0.0.1:4173/>。
+启动日志显示 `Review: 58/58 recordings` 时，表示全部原片匹配成功。缺失或重名的视频只能查看标注，修正后请重启服务。[missing_videos.csv](missing_videos.csv) 在上次核对时仅含表头，当前匹配情况以首页「视频异常」为准。
 
-```bash
-cd ProactiveWeb
-npm start
-```
+如需从视频创建响应区间和用户轨道，请使用[区间标注工具](http://127.0.0.1:4173/annotate.html)。该工具独立保存到 `Annotations/`，操作和切片步骤见 [ProactiveWeb 使用说明](ProactiveWeb/README.md)。
 
-如果首页打开了原区间标注工具，请检查标注和配置文件是否存在。启动日志中的 `Review: 36/58 recordings` 表示 58 个录制中有 36 个匹配到视频，实际数量取决于本地数据。
+## 校对与导出
 
-### 3. 团队访问
+1. **认领视频**。填写唯一昵称，选择视频并点击「认领视频」。关闭页面会保留认领，交接时请点击「释放视频」。
+2. **核对提醒**。点击候选或时间轴色块，核对文本、画面依据、目标 ID、帧索引和画像判断。点击「保存」（`Ctrl + Enter` 或 `⌘ + Enter`）或「删除」进入下一条。切换条目时会自动保存。
+3. **调整区间**。拖动色块两端或输入原片的绝对秒数。系统按 20 秒窗口和 `frames` 估算区间，只有手动调整或点击「确认区间」后才写入 `reminder_range`。窗口起点 `start_sec` 和帧索引保持不变。
+4. **完成审阅**。处理完所有条目后，服务自动生成该视频的清洗版。点击「完成审阅」并确认会批量保留剩余条目。
 
-在可信内网的一台机器上，从 `ProactiveWeb/` 运行 `HOST=0.0.0.0 PORT=4173 npm start`。团队成员使用该机器的 IP 地址和端口访问同一服务。每份进度目录只运行一个写入服务。
+误删后可在「已删除」中选中条目并保存。「恢复原标注」只还原当前条目，保留备注。**「全部恢复」会清空整段视频的修改、备注和删除记录，移除清洗版，网页内无法撤销。**
 
-校对人通过昵称区分，网站没有账号认证。能访问服务的人可以查看视频、导出标注和填写他人昵称。请限制访问范围，避免直接暴露在公网。
+每段视频的认领信息、修订号、校对人、备注和修改记录保存在 `Reviews/<recording_id>.json`。完成审阅后，后续修改会自动同步到 `Reviews/clean/<recording_id>.json`。
 
-| 配置 | 默认值与作用 |
+根目录的合并版是一次导出的快照，不会随校对进度更新。服务运行时，可在本机下载[当前清洗版](http://127.0.0.1:4173/api/review/export?mode=clean)或[含校对记录的完整版本](http://127.0.0.1:4173/api/review/export?mode=full)。清洗版只包含当前已保留的条目。更新合并版前，请确认所有视频均已完成审阅，再将下载的 `occurrences_clean.json` 重命名为 `labeled_occurrences_full.modified.json`。
+
+## 协作与配置
+
+在 `ProactiveWeb/` 运行 `HOST=0.0.0.0 PORT=4173 npm start`，团队成员通过服务器 IP 访问。服务仅用昵称区分校对人，没有账号认证，请限制在可信内网使用。每个进度目录只运行一个写入服务。
+
+| 配置项 | 默认值或用法 |
 | --- | --- |
 | `HOST`、`PORT` | `127.0.0.1`、`4173` |
 | `LABELS_FILE` | 仓库根目录的 `labeled_occurrences_full.json` |
 | `CONFIG_FILE` | 与标注文件同目录的 `run_config.json` |
-| `REVIEW_DIR` | 仓库内的 `Reviews/`，存放进度和清洗版 |
-| `node server.js --videos /path/to/videos` | 为首页和区间标注工具指定视频目录。默认优先读取 `Videos-origin/`，不存在时读取 `Videos/` |
+| `REVIEW_DIR` | 仓库根目录下的 `Reviews/` |
+| `node server.js --videos /path/to/videos` | 指定原片目录，默认使用 `Videos-origin/`，不存在时使用 `Videos/` |
 
-服务、备份和恢复共用上述数据路径。若之前显式指定了旧路径，使用仓库自带的数据时请取消设置 `LABELS_FILE` 和 `CONFIG_FILE`。只移动文件不会影响已有进度，修改任一 JSON 的内容（包括换行符）会改变数据指纹。
+校对进度与标注和配置文件的内容绑定，改动换行符也会改变数据指纹。继续已有校对时，请保持这两个文件不变。若要以合并版开始新一轮校对，请同时指定新的 `REVIEW_DIR`。
 
-## 校对一段视频
+## 备份与恢复
 
-1. 在顶部填写唯一的校对人昵称，选择视频，点击昵称旁的「认领视频」。关闭页面会保留认领，交接时点击「释放视频」。
-2. 点击候选列表或时间轴色块，查看对应画面。核对提醒文本、画面依据、目标 ID、帧索引和各画像的判断与理由。展开「原始记录与事件关联」可以查看原始字段。
-3. 点击「保存」或「删除」处理当前提醒并前进。保存快捷键为 `Ctrl + Enter` 或 `⌘ + Enter`。切换提醒、切换视频或释放视频时，系统默认保存当前条目。单纯查看已删除的条目会保留删除状态。
-4. 处理完最后一条后，服务端自动生成该视频的清洗版。若有跳过的条目，可点「完成审阅」并确认，剩余条目会按当前内容批量保存。中途离开视频只保存当前条目。
-5. 再次打开视频会定位到首条待审阅提醒。页面每 15 秒检查团队进度。遇到版本冲突，请先复制未提交的内容，刷新后再核对。关闭网页时浏览器会尝试提交当前条目，网络中断或强制关闭时可能失败。
-
-团队进度统计可用视频中已保存和已删除的条目。旧版存疑项计入待审阅。画像判断独立于整条提醒的去留，`N` 表示现在提醒，`W` 表示稍后提醒，`R` 表示拒绝，`U` 表示不确定。
-
-### 调整提醒区间
-
-每条提醒在时间轴上独占一行。拖动刻度可以定位播放时间，默认循环播放选中区间。原片解码失败时，服务会尝试按窗口生成兼容片段。首次转码需要等待，最多同时处理 4 个窗口。
-
-原始 `start_sec` 是窗口起点。时间轴按 20 秒窗口展示，尾段截到原片末尾。缺少采样时间时，页面把窗口均分成 8 段，用 `frames` 中最小和最大编号覆盖的范围估算提醒区间。例如窗口从 100 秒开始，帧索引为 `[4, 5]`，估算区间为 110–115 秒。
-
-- 拖动选中色块两端，或在「校对详情」中输入原片的绝对秒数。起止时间必须在当前窗口内。
-- 估算准确时可以点击「确认区间」。点击「恢复估算」可取消手动区间。
-- 保存后，手动调整或确认的区间写入 `reminder_range.start_sec` 和 `reminder_range.end_sec`。未经确认的估算值仅用于界面定位。调整区间不会改写窗口起点或帧索引。
-
-### 撤销和恢复
-
-| 操作 | 结果 |
-| --- | --- |
-| 删除提示中的「撤销删除」 | 恢复刚删除的条目，保留删除前的修改 |
-| 在「已删除」中选中条目，点击「保存」 | 恢复该条，保留当前编辑内容 |
-| 「校对详情」旁的「恢复原标注」 | 还原当前条目的原始字段和时间区间，保留备注，取消删除并立即保存 |
-| 视频标题旁的「全部恢复」 | 清除当前视频的所有修改、备注、删除记录和草稿，移除旧清洗版，保留认领人，全部条目回到待审阅 |
-
-**全部恢复需要当前认领人确认，网页内无法撤销。** 操作只影响当前视频。恢复后直接刷新或切换视频，第一条仍为待审阅。重新编辑或切换到其他提醒后继续正常自动保存。
-
-## 进度与清洗结果
-
-| 文件 | 内容 |
-| --- | --- |
-| `Reviews/<recording_id>.json` | 认领人、修订号、校对人、时间、备注和修改字段。自动保存及批量保留项带有 `automatic: true` |
-| `Reviews/clean/<recording_id>.json` | 已完成视频的清洗版数组，只包含已保存的条目。全部删除时输出空数组 |
-
-清洗版合并校正字段，写入 `human_verified: true`，保留事件 ID 和来源字段。已完成视频再次保存或删除时会更新清洗版。使用自定义 `REVIEW_DIR` 时，结果保存在该目录的 `clean/` 下。启动服务时会根据进度重建已完成视频的清洗版。
-
-## 备份到 ModelScope
-
-首页的团队进度由共享服务器保存。需要异地备份时，可从同一台服务器把进度快照提交到专用的私有数据集 Git 仓库。使用本机 Git 配置读写凭据，在 `ProactiveWeb/` 执行以下命令。自定义数据和进度路径时，备份与服务应使用相同的环境变量。
+在 `ProactiveWeb/` 使用本机 Git 凭据，将校对进度备份到专用的 ModelScope 私有数据集仓库。
 
 ```bash
 export MODELSCOPE_GIT_URL='替换为私有进度仓库的 Git 克隆地址'
 npm run backup
 ```
 
-可以手动重复备份，也可以配置定时任务。命令只提交 `signal-progress.snapshot`，包含昵称、认领、修改、备注、修订号和数据指纹。原视频、完整原始标注和清洗版文件不上传。远端修订较新、同版本内容不同或指纹不一致时，备份会停止。多个独立服务的快照无法自动合并。
+备份只上传 `signal-progress.snapshot`，不含视频、完整标注或清洗版。远端进度较新、同版本内容冲突或数据指纹不匹配时，备份会停止。
 
-### 从备份恢复
-
-先停服务，准备与备份时逐字节相同的原始标注和配置。保留原进度目录，在 `ProactiveWeb/` 下指定一个尚不存在的新目录，沿用上面的 `MODELSCOPE_GIT_URL`。
+恢复前先停止服务，沿用备份时的标注、配置和 `MODELSCOPE_GIT_URL`。指定一个尚不存在的目录，保留原进度以便核对。
 
 ```bash
 npm run restore -- ../Reviews-restored
@@ -138,8 +106,4 @@ export REVIEW_DIR="$PWD/../Reviews-restored"
 npm start
 ```
 
-确认恢复完整后，后续启动和备份都沿用新的 `REVIEW_DIR`。
-
-## 运行测试
-
-在 `ProactiveWeb/` 内执行 `npm test`。测试使用临时进度目录和本地 Git 仓库，覆盖多人冲突、时间区间、自动导出、全部恢复和备份恢复。
+核对无误后，后续启动和备份都使用新的 `REVIEW_DIR`。如需运行测试，在 `ProactiveWeb/` 执行 `npm test`。
